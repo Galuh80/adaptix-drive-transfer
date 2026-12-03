@@ -7,7 +7,7 @@
   "permissions": ["storage", "identity"],
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
-    "sandbox": "sandbox allow-scripts allow-popups; script-src 'self' https://apis.google.com 'unsafe-inline' 'unsafe-eval'; child-src https://*.google.com https://*.googleusercontent.com;"
+    "sandbox": "sandbox allow-scripts allow-popups allow-same-origin allow-forms; script-src 'self' https://apis.google.com 'unsafe-inline' 'unsafe-eval'; child-src https://*.google.com https://*.googleusercontent.com;"
   },
   "sandbox": {
     "pages": ["picker-sandbox.html"]

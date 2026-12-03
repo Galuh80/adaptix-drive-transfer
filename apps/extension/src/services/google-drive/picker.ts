@@ -80,9 +80,10 @@ export async function openPicker(options: OpenPickerOptions): Promise<PickedItem
 
   return new Promise((resolve, reject) => {
     function handleMessage(event: MessageEvent<SandboxResponse>) {
-      // The sandboxed page has an opaque ("null") origin, so identity is
-      // checked by `event.source` (must be our own iframe) rather than by
-      // `event.origin`, which can't usefully name that origin anyway.
+      // Checked by `event.source` (must be our own iframe) rather than
+      // `event.origin` — simpler than hardcoding this extension's own
+      // chrome-extension:// origin, and still exact since `source` is a
+      // direct window reference.
       if (event.source !== sandboxFrame?.contentWindow) return;
       if (event.data?.requestId !== requestId) return;
       window.removeEventListener("message", handleMessage);
