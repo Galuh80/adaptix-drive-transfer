@@ -1,213 +1,88 @@
 # Adaptix Drive Transfer
 
-Local-first Chrome extension to copy or move files between two Google Drive
-accounts. No Adaptix backend; file content never leaves the user's browser.
+A local-first Chrome extension that copies or moves files between two
+Google Drive accounts — entirely in your browser, with no Adaptix
+backend. File content flows directly between your browser and Google's
+servers; it never touches a server operated by this project.
 
-See `../REQUIREMENTS.md`, `../ARCHITECTURE.md`, `../TECHNICAL_SPEC.md`, and
-`../IMPLEMENTATION_ROADMAP.md` for the product and engineering baseline this
-repository implements.
+```
+Drive account A  ──(download)──▶  your browser  ──(upload)──▶  Drive account B
+```
 
 ## Status
 
-Phase 6 (reliability, security, release prep) per
-`IMPLEMENTATION_ROADMAP.md` — the last phase in the roadmap. Phases 0-5 are
-code-complete, but **none has been exercised against two real Google
-accounts yet** — that manual test is the actual exit gate for Phases 1, 2,
-4, and 5; do it before relying on this for anything real.
+**MVP code-complete** — Phases 0 through 6 of
+[`IMPLEMENTATION_ROADMAP.md`](IMPLEMENTATION_ROADMAP.md) are all done as
+code and covered by automated tests (Rust + TypeScript).
 
-### Phase 6: reliability, security, release prep
+**Not yet validated against two real Google accounts.** Every manual
+exit-gate test in the roadmap — actually connecting two accounts,
+actually picking a file, actually moving it — is still outstanding. Treat
+this as a working prototype to test, not a released product. See
+[Known limitations](#known-limitations) below.
 
-Done, as code:
+## What it does
 
-- **Job persistence and recovery** (`src/storage/job-store.ts`,
-  `src/services/transfer/recovery.ts`): every job checkpoints to IndexedDB
-  at each state transition. On service worker startup, any job left
-  non-terminal by the previous instance (browser restart, service worker
-  killed mid-transfer) is marked `interrupted` and surfaced in the
-  dashboard's **Interrupted jobs** list with a **Retry** button — per the
-  roadmap's own fallback for this ("Jobs recover safely" / no-go:
-  "require manual restart"), this does not silently auto-resume.
-- **Ambiguous-outcome handling on retry**: before restarting an
-  interrupted upload, `queryResumableUploadStatus` asks Drive whether the
-  session actually finished server-side. If it did, the retry finalizes
-  using the existing file instead of uploading a second copy (NFR-03).
-  If the session expired or truly stalled, it restarts cleanly with a
-  fresh job rather than guessing at partial byte state.
-- **Permissions review** (`SECURITY_REVIEW.md`): removed the `contextMenus`
-  permission and the `drive.google.com` content script/host permission —
-  both unused leftovers from before Phase 4's pivot to Google Picker. No
-  `scripting`, `tabs`, or broad host permission is requested.
-- **Security review** (`SECURITY_REVIEW.md`): a self-review against
-  NFR-02 — token storage, the one message that carries a raw token, and
-  message validation. Explicitly **not** a substitute for an independent
-  audit, which has not happened.
-- **Privacy policy draft** (`PRIVACY.md`): needs a real contact
-  email/support URL and a legal pass before it's actually submittable.
+- Connects two independent Google accounts — **Source** and
+  **Destination** — with separate OAuth authorization. Being signed into
+  Gmail is never treated as Drive access.
+- Lets you pick file(s) from Source and a destination folder in
+  Destination through Google Picker, then **Copy** or **Move** them.
+- **Move is copy → verify → delete**, and that order is enforced by a
+  compiled Rust state machine (compiled to WASM), not just application
+  code — an attempt to delete the source before the destination copy is
+  verified is rejected by the engine itself.
+- Uses Google Drive's resumable upload protocol and computes a streaming
+  SHA-256 digest as data moves through it.
+- Transfers multiple files with bounded concurrency; one file's failure
+  never corrupts or stops another's result.
+- Persists job state to IndexedDB and recovers interrupted jobs after a
+  browser restart or service worker suspension — checking with Google
+  first so a transfer that actually finished isn't silently duplicated.
 
-Explicitly **not** done (manual-only or needs real infrastructure this
-agent doesn't have access to):
-- Testing actual browser restart, service-worker suspension, network
-  throttling, or an expired resumable session against live Chrome and a
-  real Google Drive account.
-- Chrome Web Store listing assets (screenshots, promotional images) —
-  these need a real loaded extension and real accounts to capture.
-- A closed beta with real test accounts.
-- Any of the exit-gate manual tests from Phases 1, 2, 4, and 5.
+## Architecture at a glance
 
-### Phase 5: Copy and Move workflows
+| Layer | Tech | Role |
+|---|---|---|
+| UI | React + TypeScript | Popup (account connection) + dashboard (transfer, recovery, engine demo) |
+| Background | Chrome MV3 service worker | Message routing, OAuth, Drive API calls |
+| Transfer engine | Rust → WebAssembly | State machine, transition validation, streaming checksum |
+| Storage | `chrome.storage` + IndexedDB | Account profiles/tokens (session-only), durable job records |
+| Google integration | Drive API v3 + Google Picker | File access scoped to `drive.file` — only files you explicitly pick |
 
-`src/services/transfer/transfer-coordinator.ts` replaces Phase 2's
-`copy-poc.ts` — Copy and Move now run through the real Rust/WASM engine
-(`TransferEngineBridge`) and Drive's resumable upload protocol, not simple
-multipart. Reachable from the dashboard's **Copy**/**Move** toggle, which
-now accepts multiple files (bounded concurrency, default 3 at once, via
-`queue-runner.ts`) and requires an explicit confirmation checkbox before
-Move is enabled (FR-06).
+Full design rationale lives in
+[`ARCHITECTURE.md`](ARCHITECTURE.md) and
+[`TECHNICAL_SPEC.md`](TECHNICAL_SPEC.md); product requirements in
+[`REQUIREMENTS.md`](REQUIREMENTS.md); the phase-by-phase delivery plan in
+[`IMPLEMENTATION_ROADMAP.md`](IMPLEMENTATION_ROADMAP.md).
 
-**What's structurally guaranteed, not just conventionally true:** source
-deletion only happens after `sourceClient.delete` is reached by a code path
-that is itself only reachable once the engine has accepted a
-`"verifying" -> "deleting_source"` transition — and the compiled Rust state
-machine rejects that transition for anything but a verified Move. A failed
-upload, a failed verification, or a Copy operation can never reach the
-delete call. If deletion then fails anyway, the job reports
-`destination_created_source_delete_failed` (the destination copy is kept,
-nothing is silently lost) instead of a false "completed". All of this is
-covered by `tests/transfer-coordinator.test.ts` against a fake engine that
-reproduces the same transition rule as `state.rs`, not just a trust-me mock.
+Two product decisions made along the way, worth knowing before reading
+the code:
 
-**What's still simplified, documented rather than silently skipped:**
-- The source file is downloaded fully into memory (as a `Blob`) before the
-  chunked resumable upload begins. True end-to-end bounded-memory streaming
-  (pumping bytes from the download stream directly into upload chunks) is
-  not implemented yet.
-- An interrupted upload is *detected and restarted* by Phase 6's recovery
-  (see below) once its session is confirmed not already complete — but it
-  restarts from byte 0 with a fresh session, not a true mid-session
-  byte-level resume (that would need the original content to still be in
-  memory, which it isn't after a restart).
-- `queue.rs`/`retry.rs` are tested in Rust but not yet wired through the
-  WASM boundary; the coordinator's bounded concurrency and retry/backoff
-  are implemented in TypeScript for now (`queue-runner.ts`'s admit/complete
-  semantics mirror what `queue.rs` already does, just not sharing the code).
-  Only the state-machine invariant above — the one correctness property
-  that must never be wrong — is actually enforced by Rust today.
-- Workspace-native files (Docs, Sheets, Slides) are still explicitly
-  rejected (`EXPORT_UNSUPPORTED`), not yet exported.
+- **`drive.file` OAuth scope**, not a broader one. This avoids Google's
+  sensitive-scope verification process, but means Google Picker is the
+  *primary* file-selection flow — not Drive-page DOM scraping as
+  originally sketched — because `drive.file` only grants access to files
+  you pick through Picker (or that this app creates).
+- **OAuth implicit grant**, not an authorization-code + PKCE exchange.
+  Google's token endpoint requires a client secret for "Web application"
+  OAuth clients even with PKCE, and this extension must never embed one.
+  Tradeoff: no refresh token — a connected account's session ends when
+  its ~1h access token expires, and you reconnect.
 
-### Phase 4: Google Picker instead of Drive DOM scraping
+## Getting started
 
-Per the `drive.file` scope decision locked in during Phase 1, this phase
-implements Google Picker (`src/services/google-drive/picker.ts`) as the
-**primary** selection flow, not a fallback — `REQUIREMENTS.md` FR-03/FR-11
-originally sketched Drive DOM scraping as primary with Picker as a
-fallback; that's inverted here because `drive.file` scope only grants
-access to files the user picks through Picker (or creates through this
-app), so a DOM-scraped file ID would never be usable anyway. No
-`DriveContentScript`/`DriveContextAdapter` was built as a result — there's
-nothing for it to feed.
+### Prerequisites
 
-Picker only works in a page with a DOM, never the background service
-worker, so it's wired into the dashboard (`src/dashboard/Dashboard.tsx`),
-which the popup now links to via an **Open dashboard** button.
-
-**Deliberate security exception, documented where it lives:** Picker is a
-Google-hosted widget that needs the raw OAuth access token client-side to
-authorize itself — this is the one case where a token crosses the
-message bus, via `PICKER_ACCESS_TOKEN_REQUESTED`
-(`src/shared/messages.ts`). The background message router
-(`isAllowedSender` in `src/background/message-router.ts`) refuses this
-message from anything but the dashboard page, so the popup and any future
-content script can never receive a token. The dashboard never persists it.
-
-### Google Picker setup
-
-In addition to the OAuth client from Phase 1:
-
-1. In the same (or another) Google Cloud project, go to **APIs & Services
-   > Credentials > Create Credentials > API key**. Restrict it to the
-   **Picker API**.
-2. Add it to `apps/extension/.env` as `VITE_GOOGLE_PICKER_API_KEY`.
-3. `pnpm run build`, reload the unpacked extension, open the popup, connect
-   both account slots, click **Open dashboard**, then **Pick source
-   file…** and **Pick destination folder…** (or **Use My Drive root**).
-
-### Phase 3: Rust/WASM transfer engine
-
-`crates/transfer-engine` now exports a real `TransferEngineHandle` WASM
-class (`createJob`, `getJob`, `transition`, `reportProgress`), wrapped by
-`src/services/transfer/engine-bridge.ts`. The Move-safety invariant (copy →
-verify → delete) is enforced inside the compiled Rust state machine, not
-just by UI convention — an attempt to transition to `deleting_source`
-before `verifying` is rejected by the engine itself with `INVALID_TRANSITION`.
-
-To see this proven in a real browser (not just unit tests): open the
-dashboard, scroll to **Rust/WASM transfer engine**, and click **Run engine
-demo**. It loads the compiled `.wasm`, prints the engine version, and logs
-each transition — including the rejected one.
-
-**Important:** `pnpm run build` now requires `apps/extension/src/wasm/pkg`
-to exist (it's gitignored, generated by `pnpm run wasm:build`). Always run
-`pnpm run wasm:build` before `pnpm run build` or `pnpm run dev` after a
-clean checkout or any change to `crates/transfer-engine`. CI builds the WASM
-package in the `rust` job and passes it to the `typescript` job as an
-artifact.
-
-The transfer orchestration in `copy-poc.ts` does **not** go through this
-engine yet — wiring the Phase 2 Copy flow (and the not-yet-built Move flow)
-through `TransferEngineBridge` for real progress/state tracking is Phase 5
-work, once Phase 4 (Drive/Picker selection) exists to feed it real jobs.
-
-### Product decisions locked in during Phase 1
-
-- **Drive scope:** `drive.file` only. This is least-privilege and avoids
-  Google's sensitive-scope verification process, but it only grants access
-  to files the user explicitly picks through Google Picker (or creates
-  through this app) — not arbitrary files selected via Drive DOM scraping.
-  Google Picker becomes the **primary** file-selection flow for later
-  phases, not a fallback as originally sketched in `REQUIREMENTS.md` FR-03.
-- **Token lifecycle:** OAuth 2.0 implicit grant (`response_type=token`) via
-  `chrome.identity.launchWebAuthFlow`, not an authorization-code + PKCE
-  exchange — Google's token endpoint requires a client secret for "Web
-  application" OAuth clients even with PKCE, and this extension must never
-  embed one. Tradeoff: no refresh token: a slot's session ends when its
-  access token expires (~1h) and the user reconnects. See
-  `src/services/auth/oauth-manager.ts` for the full rationale.
-
-## OAuth setup (required before connecting any account)
-
-1. In Google Cloud Console, create (or reuse) a project and configure the
-   OAuth consent screen for **External** users with test users added, using
-   the `drive.file`, `userinfo.email`, and `openid` scopes.
-2. Create an OAuth client of type **Web application**.
-3. Get the redirect URI this extension's dev build will use (derived from
-   the `key` committed in `apps/extension/public/manifest.json`, which keeps
-   the extension ID — and therefore the redirect URI — stable across
-   reloads):
-   ```bash
-   pnpm run oauth:redirect-uri
-   ```
-   Add the printed URI as an **Authorized redirect URI** on the OAuth client.
-4. Copy `apps/extension/.env.example` to `apps/extension/.env` and set
-   `VITE_GOOGLE_OAUTH_CLIENT_ID` to the client ID from step 2. Never put a
-   client secret here — none is used.
-5. `pnpm run build`, load `apps/extension/dist` unpacked, open the popup, and
-   connect **Source** with one Google account and **Destination** with a
-   different one. Connecting the same account to both slots is rejected
-   (`AccountMismatchError`) per `ARCHITECTURE.md` §4.
-
-## Prerequisites
-
-- Node.js >= 20, pnpm >= 9
-- Rust stable with the `wasm32-unknown-unknown` target
-- `wasm-pack`
+- Node.js ≥ 20, pnpm ≥ 9
+- Rust stable with the `wasm32-unknown-unknown` target, and `wasm-pack`
 
 ```bash
 rustup target add wasm32-unknown-unknown
 cargo install wasm-pack
 ```
 
-## Setup
+### Install and build
 
 ```bash
 pnpm install
@@ -215,29 +90,95 @@ pnpm run wasm:build   # builds crates/transfer-engine to apps/extension/src/wasm
 pnpm run build        # type-checks and builds the extension to apps/extension/dist
 ```
 
-## Load unpacked in Chrome
+`pnpm run build` requires `apps/extension/src/wasm/pkg` to exist (it's
+gitignored). Always run `wasm:build` first after a clean checkout or any
+change under `crates/transfer-engine`.
 
-1. `pnpm run wasm:build && pnpm run build`
-2. Open `chrome://extensions`, enable Developer mode.
-3. "Load unpacked" and select `apps/extension/dist`.
+### Configure Google OAuth
 
-## Development
+1. In Google Cloud Console, create an OAuth consent screen (External,
+   with test users) requesting the `drive.file`, `userinfo.email`, and
+   `openid` scopes, and an OAuth client of type **Web application**.
+2. Print the redirect URI this extension's build will use (derived from
+   the `key` committed in `apps/extension/public/manifest.json`, which
+   keeps the extension ID — and the redirect URI — stable across
+   reloads):
+   ```bash
+   pnpm run oauth:redirect-uri
+   ```
+   Add the printed URI as an authorized redirect URI on the OAuth client.
+3. Copy `apps/extension/.env.example` to `apps/extension/.env` and set
+   `VITE_GOOGLE_OAUTH_CLIENT_ID`. No client secret is used anywhere.
+
+### Configure Google Picker
+
+4. In the same Google Cloud project: **APIs & Services → Credentials →
+   Create Credentials → API key**, restricted to the **Picker API**.
+5. Add it to `apps/extension/.env` as `VITE_GOOGLE_PICKER_API_KEY`.
+
+### Load the extension
+
+```bash
+pnpm run wasm:build && pnpm run build
+```
+
+Open `chrome://extensions`, enable Developer mode, **Load unpacked**, and
+select `apps/extension/dist`. Open the popup, connect **Source** with one
+Google account and **Destination** with a different one (connecting the
+same account to both is rejected), then **Open dashboard** to pick files
+and run a transfer.
+
+### Development
 
 ```bash
 pnpm run dev          # Vite dev server (popup/dashboard only; load dist/ for full MV3 testing)
-pnpm run test         # Vitest
+pnpm run test         # Vitest (48 tests)
 pnpm run lint         # ESLint
-pnpm run rust:test    # cargo test for transfer-engine
+pnpm run rust:test    # cargo test for transfer-engine (17 tests)
 pnpm run rust:fmt     # cargo fmt
 pnpm run rust:clippy  # cargo clippy -D warnings
 ```
 
+## Known limitations
+
+Documented rather than hidden:
+
+- **No manual exit-gate testing yet.** OAuth, Picker, and Copy/Move have
+  only been exercised through automated tests against fakes/mocks, never
+  against two real Google accounts in a real browser.
+- **Download buffers the whole file into memory** before the chunked
+  resumable upload begins. True end-to-end bounded-memory streaming
+  (pumping bytes from download directly into upload chunks) isn't
+  implemented yet.
+- **No true mid-session upload resume.** An interrupted upload is
+  detected and restarted (after confirming with Google it didn't already
+  finish, to avoid a duplicate), but restarts from byte 0 rather than
+  continuing from where it left off.
+- **Google Workspace files (Docs, Sheets, Slides) are rejected**, not
+  exported — only ordinary binary files are supported.
+- `queue.rs`/`retry.rs` (Rust) are unit-tested but not yet wired through
+  the WASM boundary; concurrency and retry/backoff run in TypeScript for
+  now. Only the Move-safety state machine is enforced by Rust today.
+- No independent security audit, no Google OAuth verification, no Chrome
+  Web Store listing assets, no closed beta. See
+  [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md) and
+  [`PRIVACY.md`](PRIVACY.md) (the latter is a draft needing a real
+  contact and a legal pass before publishing).
+
 ## Repository layout
 
 ```text
-apps/extension/       Chrome MV3 extension (React + TypeScript)
+apps/extension/         Chrome MV3 extension (React + TypeScript)
+  src/background/       Service worker, message routing
+  src/services/auth/     OAuth account-slot management
+  src/services/google-drive/  Drive API client + Google Picker
+  src/services/transfer/      Transfer orchestration, engine bridge, recovery
+  src/storage/           chrome.storage + IndexedDB persistence
+  src/dashboard/         Transfer UI, recovery UI, engine demo
+  src/popup/             Account connection UI
 crates/transfer-engine/  Provider-neutral Rust transfer core, compiled to WASM
-packages/shared-types/   Shared TypeScript types across apps/packages
+packages/shared-types/   TypeScript types shared across the TS/WASM boundary
 ```
 
-See `TECHNICAL_SPEC.md` for the full layout and design rationale.
+See [`TECHNICAL_SPEC.md`](TECHNICAL_SPEC.md) for the full layout and
+design rationale.

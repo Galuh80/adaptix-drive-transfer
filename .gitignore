@@ -11,3 +11,6 @@ Cargo.lock
 apps/extension/src/wasm/pkg/
 apps/extension/.dev-keys/
 *.pem
+PRIVACY.md
+SECURITY_REVIEW.md
+.github/
