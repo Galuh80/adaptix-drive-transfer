@@ -25,7 +25,9 @@ export const GOOGLE_USERINFO_ENDPOINT = "https://www.googleapis.com/oauth2/v3/us
  * Phase 4: Google Picker is the primary file/folder selection flow (not
  * Drive DOM scraping) — a direct consequence of the `drive.file` scope
  * decision from Phase 1. Picker needs a browser API key in addition to the
- * OAuth access token; see README "Google Picker setup".
+ * OAuth access token; see README "Google Picker setup". The Picker loader
+ * script itself (`https://apis.google.com/js/api.js`) is loaded from
+ * `public/picker-sandbox.html`, not from here — Manifest V3 forbids a
+ * remote host in an extension page's own `script-src`.
  */
 export const GOOGLE_PICKER_API_KEY = import.meta.env.VITE_GOOGLE_PICKER_API_KEY;
-export const GOOGLE_API_LOADER_SCRIPT_URL = "https://apis.google.com/js/api.js";

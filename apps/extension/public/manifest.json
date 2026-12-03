@@ -6,7 +6,11 @@
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwKN8WFkTr48ar3WYWkjK8m3QGqGqkOyjjoh8BRp+8jWeEk81nILP0/cWICmCmgj15YPF0bWRnKV9blJnZtOlUKUBAsfKM+9RMSgc4HBacVF9qYA77my7TL9ILZPlr63oYLWnUXtJ2igG3KPgeXT/sKXhWeCvYz3pCVVXEhiUm59yJqCrCA/ZBJFHARWy/BJvJsMzGCvSzZPaewPMPksggyIr1wWPC2vUcox4PS5JRUQjsm5oCExpOQdyxcEQJgeItrtL1bRLtLjqCKAZhchGnr0DyrXWPgjgw+LtBPPmzBgHlT3+0RQWZQlkgy6eHq/lYOuXjRsJvBjcaAmmEN66EQIDAQAB",
   "permissions": ["storage", "identity"],
   "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval' https://apis.google.com; object-src 'self';"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
+    "sandbox": "sandbox allow-scripts allow-popups; script-src 'self' https://apis.google.com 'unsafe-inline' 'unsafe-eval'; child-src https://*.google.com https://*.googleusercontent.com;"
+  },
+  "sandbox": {
+    "pages": ["picker-sandbox.html"]
   },
   "host_permissions": ["https://www.googleapis.com/*", "https://oauth2.googleapis.com/*"],
   "background": {

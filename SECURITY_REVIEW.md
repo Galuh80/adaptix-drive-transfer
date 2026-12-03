@@ -68,7 +68,7 @@ This review removed two unused grants found during the pass:
 | `identity` | `chrome.identity.launchWebAuthFlow` / `getRedirectURL()` for OAuth. |
 | `host_permissions: www.googleapis.com` | All Drive API + userinfo calls. |
 | `host_permissions: oauth2.googleapis.com` | Token revocation on disconnect. |
-| CSP `script-src https://apis.google.com` | Loading Google's Picker loader script from the dashboard page only. |
+| `sandbox.pages: picker-sandbox.html` + its own, separate CSP | Manifest V3 flatly rejects any remote host in an extension page's own `script-src` — the manifest validator errors out, it isn't just advisory. Google only ships the Picker loader as a remote `<script src>`, so it runs in a sandboxed page with its own relaxed `content_security_policy.sandbox`, never in `dashboard.html`/`popup.html` directly. See `services/google-drive/picker.ts`. |
 
 No `scripting`, `tabs`, or broad `<all_urls>` permission is requested.
 `chrome.tabs.create` (used by the popup's "Open dashboard" button) does not
@@ -83,5 +83,8 @@ page.
   that determination is Google's, made when the OAuth consent screen is
   submitted for verification).
 - No fuzzing or adversarial testing of the Drive API response parsing.
-- Manifest/CSP behavior has not been confirmed in a loaded, real Chrome
-  instance — only via the build output's static shape.
+- The manifest now loads in Chrome (an earlier draft didn't — Chrome
+  rejects any remote host in `extension_pages`' `script-src` outright,
+  which is why Picker runs in a sandboxed page instead). Whether Picker
+  actually renders and returns picked files inside that sandbox has not
+  been confirmed with a real file pick yet.

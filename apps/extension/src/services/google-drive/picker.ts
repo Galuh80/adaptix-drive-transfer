@@ -1,4 +1,4 @@
-import { GOOGLE_API_LOADER_SCRIPT_URL, GOOGLE_PICKER_API_KEY } from "../../shared/config";
+import { GOOGLE_PICKER_API_KEY } from "../../shared/config";
 
 export interface PickedItem {
   id: string;
@@ -10,41 +10,49 @@ export type PickerMode = "files" | "folder";
 
 export interface OpenPickerOptions {
   /**
-   * A raw OAuth access token, passed directly to the Google-hosted Picker
-   * widget. Deliberate, scoped exception to ARCHITECTURE.md §9's "avoid
-   * carrying access tokens" message rule: Picker is Google's own UI and
-   * requires the token client-side to authorize what it shows and to grant
-   * the picked file(s) to this app under `drive.file` scope. The token
-   * must only ever reach here via the narrow `PICKER_ACCESS_TOKEN_REQUESTED`
-   * message (see `background/message-router.ts`), never persisted, and
-   * must be run from a page with a DOM — never the background service
-   * worker, which has none.
+   * A raw OAuth access token, forwarded into the sandboxed Picker iframe
+   * (see `public/picker-sandbox.{html,js}`). Deliberate, scoped exception
+   * to ARCHITECTURE.md §9's "avoid carrying access tokens" message rule:
+   * Picker is Google's own UI and requires the token client-side to
+   * authorize what it shows and to grant the picked file(s) to this app
+   * under `drive.file` scope. The token must only ever reach here via the
+   * narrow `PICKER_ACCESS_TOKEN_REQUESTED` message
+   * (`background/message-router.ts`), never persisted, and must be run
+   * from a page with a DOM — never the background service worker, which
+   * has none.
    */
   accessToken: string;
   mode: PickerMode;
   multiSelect?: boolean;
 }
 
-let pickerApiReadyPromise: Promise<void> | null = null;
+interface SandboxResponse {
+  requestId: string;
+  docs?: PickedItem[];
+  error?: string;
+}
 
-/** Loads Google's `api.js` loader and the Picker module once per page lifetime. */
-export function loadGooglePickerApi(): Promise<void> {
-  pickerApiReadyPromise ??= new Promise<void>((resolve, reject) => {
-    if (window.gapi?.load) {
-      window.gapi.load("picker", { callback: resolve, onerror: reject });
-      return;
-    }
+/**
+ * Manifest V3 forbids any remote host in an extension page's `script-src`
+ * — Chrome rejects the manifest outright. Google only ships the Picker
+ * loader as a remote `<script src>`, so it can only run inside a
+ * sandboxed page with its own relaxed CSP
+ * (`content_security_policy.sandbox` in manifest.json), never directly in
+ * the dashboard. This module bridges to that sandbox over `postMessage`.
+ */
+let sandboxFrame: HTMLIFrameElement | null = null;
+let sandboxReadyPromise: Promise<Window> | null = null;
 
-    const script = document.createElement("script");
-    script.src = GOOGLE_API_LOADER_SCRIPT_URL;
-    script.async = true;
-    script.onload = () => {
-      window.gapi?.load("picker", { callback: resolve, onerror: reject });
-    };
-    script.onerror = () => reject(new Error("Failed to load Google API loader script"));
-    document.head.appendChild(script);
+function ensureSandboxFrame(): Promise<Window> {
+  sandboxReadyPromise ??= new Promise((resolve) => {
+    const iframe = document.createElement("iframe");
+    iframe.src = chrome.runtime.getURL("picker-sandbox.html");
+    iframe.style.display = "none";
+    iframe.addEventListener("load", () => resolve(iframe.contentWindow!), { once: true });
+    document.body.appendChild(iframe);
+    sandboxFrame = iframe;
   });
-  return pickerApiReadyPromise;
+  return sandboxReadyPromise;
 }
 
 /**
@@ -54,32 +62,30 @@ export function loadGooglePickerApi(): Promise<void> {
  * decision: picking a file here is what grants this app access to it.
  */
 export async function openPicker(options: OpenPickerOptions): Promise<PickedItem[]> {
-  await loadGooglePickerApi();
+  const sandboxWindow = await ensureSandboxFrame();
+  const requestId = crypto.randomUUID();
 
   return new Promise((resolve) => {
-    const view =
-      options.mode === "folder"
-        ? new google.picker.DocsView(google.picker.ViewId.FOLDERS)
-            .setIncludeFolders(true)
-            .setSelectFolderEnabled(true)
-        : new google.picker.DocsView(google.picker.ViewId.DOCS);
-
-    const builder = new google.picker.PickerBuilder()
-      .addView(view)
-      .setOAuthToken(options.accessToken)
-      .setDeveloperKey(GOOGLE_PICKER_API_KEY)
-      .setCallback((data) => {
-        if (data.action === google.picker.Action.PICKED) {
-          resolve((data.docs ?? []).map((doc) => ({ id: doc.id, name: doc.name, mimeType: doc.mimeType })));
-        } else if (data.action === google.picker.Action.CANCEL) {
-          resolve([]);
-        }
-      });
-
-    if (options.multiSelect) {
-      builder.enableFeature(google.picker.Feature.MULTISELECT_ENABLED);
+    function handleMessage(event: MessageEvent<SandboxResponse>) {
+      // The sandboxed page has an opaque ("null") origin, so identity is
+      // checked by `event.source` (must be our own iframe) rather than by
+      // `event.origin`, which can't usefully name that origin anyway.
+      if (event.source !== sandboxFrame?.contentWindow) return;
+      if (event.data?.requestId !== requestId) return;
+      window.removeEventListener("message", handleMessage);
+      resolve(event.data.error ? [] : (event.data.docs ?? []));
     }
+    window.addEventListener("message", handleMessage);
 
-    builder.build().setVisible(true);
+    sandboxWindow.postMessage(
+      {
+        requestId,
+        accessToken: options.accessToken,
+        mode: options.mode,
+        multiSelect: options.multiSelect ?? false,
+        apiKey: GOOGLE_PICKER_API_KEY,
+      },
+      "*",
+    );
   });
 }
