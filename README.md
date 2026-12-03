@@ -52,7 +52,5 @@ Drive account A  ──(download)──▶  your browser  ──(upload)──�
 ---
 
 For setup instructions, development commands, and known limitations, see
-[`SETUP.md`](SETUP.md). For design rationale and requirements, see
-[`ARCHITECTURE.md`](ARCHITECTURE.md), [`TECHNICAL_SPEC.md`](TECHNICAL_SPEC.md),
-[`REQUIREMENTS.md`](REQUIREMENTS.md), and
-[`IMPLEMENTATION_ROADMAP.md`](IMPLEMENTATION_ROADMAP.md).
+[`SETUP.md`](SETUP.md). Design rationale, requirements, and the delivery
+roadmap are kept out of this repository (not published).

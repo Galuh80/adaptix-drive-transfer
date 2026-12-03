@@ -113,5 +113,6 @@ crates/transfer-engine/  Provider-neutral Rust transfer core, compiled to WASM
 packages/shared-types/   TypeScript types shared across the TS/WASM boundary
 ```
 
-See [`TECHNICAL_SPEC.md`](TECHNICAL_SPEC.md) for the full layout and
-design rationale.
+See `SECURITY_REVIEW.md` and `PRIVACY.md` for the security and privacy
+review. Internal design docs (architecture, requirements, roadmap) are
+kept out of this repository.
