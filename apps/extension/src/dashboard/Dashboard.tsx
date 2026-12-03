@@ -4,6 +4,9 @@ import type { AdaptixMessage, AdaptixResponse } from "../shared/messages";
 import type { AccountSlot } from "../services/auth/types";
 import type { TransferJobResult } from "../services/transfer/transfer-coordinator";
 import { openPicker, type PickedItem } from "../services/google-drive/picker";
+import { Button } from "../components/ui/button";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/card";
+import { Accounts } from "./Accounts";
 import { EngineDemo } from "./EngineDemo";
 import { RecoverableJobs } from "./RecoverableJobs";
 
@@ -81,72 +84,88 @@ export function Dashboard() {
   }
 
   return (
-    <main style={{ padding: 24, fontFamily: "system-ui, sans-serif", maxWidth: 560 }}>
-      <h1>Adaptix Drive Transfer — Dashboard</h1>
+    <main className="mx-auto max-w-2xl space-y-6 p-6">
+      <div>
+        <h1 className="text-xl font-semibold">Adaptix Drive Transfer</h1>
+        <p className="text-sm text-muted-foreground">Copy or move files between two Google Drive accounts.</p>
+      </div>
 
-      <section style={{ marginTop: 12 }}>
-        <label>
-          <input type="radio" checked={operation === "copy"} onChange={() => selectOperation("copy")} />
-          Copy
-        </label>
-        <label style={{ marginLeft: 16 }}>
-          <input type="radio" checked={operation === "move"} onChange={() => selectOperation("move")} />
-          Move
-        </label>
-        {operation === "move" && (
-          <p style={{ fontSize: 12, color: "#b00020" }}>
-            <label>
+      <Accounts />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Transfer</CardTitle>
+          <CardDescription>Pick source file(s), a destination folder, and run the transfer.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center gap-4">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="radio" checked={operation === "copy"} onChange={() => selectOperation("copy")} />
+              Copy
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="radio" checked={operation === "move"} onChange={() => selectOperation("move")} />
+              Move
+            </label>
+          </div>
+
+          {operation === "move" && (
+            <label className="flex items-start gap-2 text-xs text-destructive">
               <input
                 type="checkbox"
+                className="mt-0.5"
                 checked={moveConfirmed}
                 onChange={(event) => setMoveConfirmed(event.target.checked)}
-              />{" "}
+              />
               I understand Move deletes the source file from the Source account, only after the copy in
               Destination is verified. If deletion fails, the copy is kept and reported as a partial result.
             </label>
-          </p>
-        )}
-      </section>
+          )}
 
-      <section style={{ marginTop: 12 }}>
-        <button onClick={pickSourceFiles}>Pick source file(s)…</button>
-        <span style={{ marginLeft: 8 }}>
-          {sourceFiles.length > 0 ? sourceFiles.map((file) => file.name).join(", ") : "No files picked"}
-        </span>
-      </section>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={pickSourceFiles}>
+              Pick source file(s)…
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              {sourceFiles.length > 0 ? sourceFiles.map((file) => file.name).join(", ") : "No files picked"}
+            </span>
+          </div>
 
-      <section style={{ marginTop: 12 }}>
-        <button onClick={pickDestinationFolder}>Pick destination folder…</button>
-        <button style={{ marginLeft: 8 }} onClick={() => setDestinationFolder(DESTINATION_ROOT)}>
-          Use My Drive root
-        </button>
-        <span style={{ marginLeft: 8 }}>{(destinationFolder ?? { name: "No folder picked" }).name}</span>
-      </section>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={pickDestinationFolder}>
+              Pick destination folder…
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setDestinationFolder(DESTINATION_ROOT)}>
+              Use My Drive root
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              {(destinationFolder ?? { name: "No folder picked" }).name}
+            </span>
+          </div>
 
-      {pickerError && <p style={{ color: "#b00020" }}>{pickerError}</p>}
+          {pickerError && <p className="text-xs text-destructive">{pickerError}</p>}
 
-      <button style={{ marginTop: 12 }} disabled={pending || !canRun} onClick={runTransfer}>
-        {pending ? "Running…" : operation === "copy" ? "Copy" : "Move"}
-      </button>
+          <Button disabled={pending || !canRun} onClick={runTransfer}>
+            {pending ? "Running…" : operation === "copy" ? "Copy" : "Move"}
+          </Button>
 
-      {transferError && <p style={{ color: "#b00020" }}>{transferError}</p>}
+          {transferError && <p className="text-xs text-destructive">{transferError}</p>}
 
-      {results && (
-        <ul style={{ marginTop: 12 }}>
-          {results.map((result) => (
-            <li key={result.jobId}>
-              {result.sourceFileId}: {result.outcome.status}
-              {result.outcome.status !== "failed" ? ` (destination: ${result.outcome.destinationFileId})` : ""}
-              {"error" in result.outcome ? ` — ${result.outcome.error}` : ""}
-            </li>
-          ))}
-        </ul>
-      )}
+          {results && (
+            <ul className="space-y-1 text-sm">
+              {results.map((result) => (
+                <li key={result.jobId}>
+                  {result.sourceFileId}: {result.outcome.status}
+                  {result.outcome.status !== "failed" ? ` (destination: ${result.outcome.destinationFileId})` : ""}
+                  {"error" in result.outcome ? ` — ${result.outcome.error}` : ""}
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
-      <hr style={{ margin: "24px 0" }} />
       <RecoverableJobs />
-
-      <hr style={{ margin: "24px 0" }} />
       <EngineDemo />
     </main>
   );
