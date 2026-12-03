@@ -30,6 +30,18 @@ export const GOOGLE_USERINFO_ENDPOINT = "https://www.googleapis.com/oauth2/v3/us
 export const GOOGLE_PICKER_API_KEY = import.meta.env.VITE_GOOGLE_PICKER_API_KEY;
 
 /**
+ * Google Cloud project *number* (numeric, distinct from the project ID) —
+ * required by Picker's `setAppId()` for the `drive.file` scope's
+ * grant-on-pick to actually attach to this OAuth client. Without it,
+ * Picker still renders and lets the user pick a file (it has its own
+ * privileged access for showing the UI), but the picked file stays
+ * inaccessible to this app's token afterward (404 from the Drive API).
+ * Find it in Google Cloud Console: IAM & Admin → Settings → Project
+ * number. See SETUP.md "Configure Google Picker".
+ */
+export const GOOGLE_CLOUD_PROJECT_NUMBER = import.meta.env.VITE_GOOGLE_CLOUD_PROJECT_NUMBER;
+
+/**
  * Google Picker cannot run inside the extension package at all: loading
  * it requires a manifest "sandbox" page (the only way to allow a remote
  * `<script src>`), but Chrome disallows `allow-same-origin` for those

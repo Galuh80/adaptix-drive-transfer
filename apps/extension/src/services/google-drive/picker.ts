@@ -1,4 +1,4 @@
-import { GOOGLE_PICKER_API_KEY, PICKER_BRIDGE_URL } from "../../shared/config";
+import { GOOGLE_CLOUD_PROJECT_NUMBER, GOOGLE_PICKER_API_KEY, PICKER_BRIDGE_URL } from "../../shared/config";
 
 export interface PickedItem {
   id: string;
@@ -82,6 +82,14 @@ export async function runPicker(popup: Window, options: OpenPickerOptions): Prom
       "VITE_GOOGLE_PICKER_API_KEY is not set. Add it to apps/extension/.env (see SETUP.md) and rebuild.",
     );
   }
+  if (!GOOGLE_CLOUD_PROJECT_NUMBER) {
+    popup.close();
+    throw new PickerError(
+      "VITE_GOOGLE_CLOUD_PROJECT_NUMBER is not set. Without it, Picker lets you pick a file but the " +
+        "drive.file grant won't attach to this app, and the Drive API will 404 on it afterward. " +
+        "Add it to apps/extension/.env (see SETUP.md) and rebuild.",
+    );
+  }
 
   await waitForBridgeReady(popup);
   const requestId = crypto.randomUUID();
@@ -118,6 +126,7 @@ export async function runPicker(popup: Window, options: OpenPickerOptions): Prom
         mode: options.mode,
         multiSelect: options.multiSelect ?? false,
         apiKey: GOOGLE_PICKER_API_KEY,
+        appId: GOOGLE_CLOUD_PROJECT_NUMBER,
       },
       PICKER_BRIDGE_URL,
     );

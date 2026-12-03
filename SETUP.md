@@ -51,6 +51,12 @@ change under `crates/transfer-engine`.
    link), then restrict the key to it. Leave "Application restrictions" as
    **None**.
 5. Add it to `apps/extension/.env` as `VITE_GOOGLE_PICKER_API_KEY`.
+6. In the same project: **IAM & Admin → Settings**, copy the numeric
+   **Project number** (not the project ID), and add it to
+   `apps/extension/.env` as `VITE_GOOGLE_CLOUD_PROJECT_NUMBER`. Without
+   this, Picker still opens and lets you pick a file, but the `drive.file`
+   grant never attaches to the OAuth client — the Drive API 404s on the
+   picked file right afterward.
 
 Google Picker cannot run inside the extension package at all: it needs a
 manifest "sandbox" page to load a remote script, but Chrome disallows
