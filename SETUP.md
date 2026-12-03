@@ -93,10 +93,9 @@ Documented rather than hidden:
   the WASM boundary; concurrency and retry/backoff run in TypeScript for
   now. Only the Move-safety state machine is enforced by Rust today.
 - No independent security audit, no Google OAuth verification, no Chrome
-  Web Store listing assets, no closed beta. See
-  [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md) and
-  [`PRIVACY.md`](PRIVACY.md) (the latter is a draft needing a real
-  contact and a legal pass before publishing).
+  Web Store listing assets, no closed beta. See `SECURITY_REVIEW.md`
+  (not published in this repository) and [`PRIVACY.md`](PRIVACY.md) (a
+  draft needing a real contact and a legal pass before publishing).
 
 ## Repository layout
 
@@ -113,6 +112,6 @@ crates/transfer-engine/  Provider-neutral Rust transfer core, compiled to WASM
 packages/shared-types/   TypeScript types shared across the TS/WASM boundary
 ```
 
-See `SECURITY_REVIEW.md` and `PRIVACY.md` for the security and privacy
-review. Internal design docs (architecture, requirements, roadmap) are
+See [`PRIVACY.md`](PRIVACY.md) for the privacy policy draft. The security
+review and internal design docs (architecture, requirements, roadmap) are
 kept out of this repository.
