@@ -3,7 +3,7 @@ import type { TransferOperation } from "@adaptix/shared-types";
 import type { AdaptixMessage, AdaptixResponse } from "../shared/messages";
 import type { AccountSlot } from "../services/auth/types";
 import type { TransferJobResult } from "../services/transfer/transfer-coordinator";
-import { openPicker, type PickedItem } from "../services/google-drive/picker";
+import { openPickerPopup, runPicker, type PickedItem } from "../services/google-drive/picker";
 import { Button } from "../components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/card";
 import { Accounts } from "./Accounts";
@@ -34,15 +34,24 @@ export function Dashboard() {
 
   async function pick(slot: AccountSlot, mode: "files" | "folder", multiSelect: boolean): Promise<PickedItem[]> {
     setPickerError(null);
-    const tokenResponse = await sendMessage({ v: 1, type: "PICKER_ACCESS_TOKEN_REQUESTED", slot });
 
+    // Must happen synchronously, before any `await`, or the browser treats
+    // it as not triggered by this click and blocks it as a popup.
+    const popup = openPickerPopup();
+    if (!popup) {
+      setPickerError("Popup blocked — allow popups for this extension and try again.");
+      return [];
+    }
+
+    const tokenResponse = await sendMessage({ v: 1, type: "PICKER_ACCESS_TOKEN_REQUESTED", slot });
     if (!tokenResponse.ok || tokenResponse.type !== "PICKER_ACCESS_TOKEN") {
+      popup.close();
       setPickerError(!tokenResponse.ok ? tokenResponse.message : "Could not get a Picker access token");
       return [];
     }
 
     try {
-      return await openPicker({ accessToken: tokenResponse.accessToken, mode, multiSelect });
+      return await runPicker(popup, { accessToken: tokenResponse.accessToken, mode, multiSelect });
     } catch (error) {
       setPickerError(error instanceof Error ? error.message : "Failed to open Google Picker");
       return [];

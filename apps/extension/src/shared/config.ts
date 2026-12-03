@@ -25,9 +25,19 @@ export const GOOGLE_USERINFO_ENDPOINT = "https://www.googleapis.com/oauth2/v3/us
  * Phase 4: Google Picker is the primary file/folder selection flow (not
  * Drive DOM scraping) — a direct consequence of the `drive.file` scope
  * decision from Phase 1. Picker needs a browser API key in addition to the
- * OAuth access token; see README "Google Picker setup". The Picker loader
- * script itself (`https://apis.google.com/js/api.js`) is loaded from
- * `public/picker-sandbox.html`, not from here — Manifest V3 forbids a
- * remote host in an extension page's own `script-src`.
+ * OAuth access token; see SETUP.md "Configure Google Picker".
  */
 export const GOOGLE_PICKER_API_KEY = import.meta.env.VITE_GOOGLE_PICKER_API_KEY;
+
+/**
+ * Google Picker cannot run inside the extension package at all: loading
+ * it requires a manifest "sandbox" page (the only way to allow a remote
+ * `<script src>`), but Chrome disallows `allow-same-origin` for those
+ * pages, so the page — and any iframe Picker creates inside it — is stuck
+ * with an opaque ("null") origin. Picker's own same-origin requests then
+ * fail CORS. A genuine external https:// page sidesteps this entirely.
+ * This one is static (no server logic) and hosted on GitHub Pages; see
+ * `picker.ts` and the repository's `gh-pages` branch.
+ */
+export const PICKER_BRIDGE_URL =
+  import.meta.env.VITE_PICKER_BRIDGE_URL ?? "https://galuh80.github.io/adaptix-drive-transfer/";

@@ -46,8 +46,21 @@ change under `crates/transfer-engine`.
 ## Configure Google Picker
 
 4. In the same Google Cloud project: **APIs & Services → Credentials →
-   Create Credentials → API key**, restricted to the **Picker API**.
+   Create Credentials → API key**. Under "Select API restrictions", enable
+   the **Picker API** first if it isn't listed yet (via the "API Library"
+   link), then restrict the key to it. Leave "Application restrictions" as
+   **None**.
 5. Add it to `apps/extension/.env` as `VITE_GOOGLE_PICKER_API_KEY`.
+
+Google Picker cannot run inside the extension package at all: it needs a
+manifest "sandbox" page to load a remote script, but Chrome disallows
+`allow-same-origin` for those pages, so Picker's own requests get stuck
+with an unusable opaque origin. The fix is a static (no server logic)
+bridge page hosted on GitHub Pages, opened as a popup window — see
+`apps/extension/src/services/google-drive/picker.ts` and this
+repository's `gh-pages` branch. The default URL baked into
+`shared/config.ts` points at this repo's own Pages site; override it with
+`VITE_PICKER_BRIDGE_URL` in `.env` if you host your own copy.
 
 ## Load the extension
 
@@ -89,6 +102,11 @@ Documented rather than hidden:
   continuing from where it left off.
 - **Google Workspace files (Docs, Sheets, Slides) are rejected**, not
   exported — only ordinary binary files are supported.
+- **Picker requires allowing popups** for the extension. The bridge page
+  it opens (hosted on GitHub Pages, publicly reachable by URL) contains
+  no server logic and stores no data — it exists purely to give Google's
+  Picker a real origin that Manifest V3's sandboxed pages can't provide —
+  but it is public, by GitHub Pages' nature.
 - `queue.rs`/`retry.rs` (Rust) are unit-tested but not yet wired through
   the WASM boundary; concurrency and retry/backoff run in TypeScript for
   now. Only the Move-safety state machine is enforced by Rust today.
