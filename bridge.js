@@ -68,6 +68,13 @@ window.addEventListener("message", async (event) => {
     if (request.multiSelect) {
       builder.enableFeature(google.picker.Feature.MULTISELECT_ENABLED);
     }
+    // Required for the drive.file scope's grant-on-pick to attach to the
+    // OAuth client identified by appId (the Cloud project number) -- without
+    // it, Picker still lets the user pick a file, but the app's token has
+    // no usable access to it afterward.
+    if (request.appId) {
+      builder.setAppId(request.appId);
+    }
 
     builder.build().setVisible(true);
   } catch (error) {
