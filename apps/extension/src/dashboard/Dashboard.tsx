@@ -41,7 +41,12 @@ export function Dashboard() {
       return [];
     }
 
-    return openPicker({ accessToken: tokenResponse.accessToken, mode, multiSelect });
+    try {
+      return await openPicker({ accessToken: tokenResponse.accessToken, mode, multiSelect });
+    } catch (error) {
+      setPickerError(error instanceof Error ? error.message : "Failed to open Google Picker");
+      return [];
+    }
   }
 
   async function pickSourceFiles() {

@@ -9,7 +9,14 @@ let pickerApiReady = null;
 function loadPickerApi() {
   if (!pickerApiReady) {
     pickerApiReady = new Promise((resolve, reject) => {
-      gapi.load("picker", { callback: resolve, onerror: reject });
+      if (typeof gapi === "undefined") {
+        reject(new Error("Google's api.js did not load (blocked, offline, or CSP issue)"));
+        return;
+      }
+      gapi.load("picker", {
+        callback: resolve,
+        onerror: () => reject(new Error("gapi.load('picker') failed")),
+      });
     });
   }
   return pickerApiReady;

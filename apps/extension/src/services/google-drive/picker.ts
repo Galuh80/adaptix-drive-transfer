@@ -32,6 +32,13 @@ interface SandboxResponse {
   error?: string;
 }
 
+export class PickerError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PickerError";
+  }
+}
+
 /**
  * Manifest V3 forbids any remote host in an extension page's `script-src`
  * — Chrome rejects the manifest outright. Google only ships the Picker
@@ -62,10 +69,16 @@ function ensureSandboxFrame(): Promise<Window> {
  * decision: picking a file here is what grants this app access to it.
  */
 export async function openPicker(options: OpenPickerOptions): Promise<PickedItem[]> {
+  if (!GOOGLE_PICKER_API_KEY) {
+    throw new PickerError(
+      "VITE_GOOGLE_PICKER_API_KEY is not set. Add it to apps/extension/.env (see SETUP.md) and rebuild.",
+    );
+  }
+
   const sandboxWindow = await ensureSandboxFrame();
   const requestId = crypto.randomUUID();
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     function handleMessage(event: MessageEvent<SandboxResponse>) {
       // The sandboxed page has an opaque ("null") origin, so identity is
       // checked by `event.source` (must be our own iframe) rather than by
@@ -73,7 +86,11 @@ export async function openPicker(options: OpenPickerOptions): Promise<PickedItem
       if (event.source !== sandboxFrame?.contentWindow) return;
       if (event.data?.requestId !== requestId) return;
       window.removeEventListener("message", handleMessage);
-      resolve(event.data.error ? [] : (event.data.docs ?? []));
+      if (event.data.error) {
+        reject(new PickerError(event.data.error));
+        return;
+      }
+      resolve(event.data.docs ?? []);
     }
     window.addEventListener("message", handleMessage);
 
