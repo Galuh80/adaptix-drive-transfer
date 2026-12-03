@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy, rustfmt
+      - run: cargo fmt --manifest-path crates/transfer-engine/Cargo.toml -- --check
+      - run: cargo clippy --manifest-path crates/transfer-engine/Cargo.toml -- -D warnings
+      - run: cargo test --manifest-path crates/transfer-engine/Cargo.toml
+      - uses: jetli/wasm-pack-action@v0.4.0
+      - run: cd crates/transfer-engine && wasm-pack build --target web --out-dir ../../apps/extension/src/wasm/pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: transfer-engine-wasm-pkg
+          path: apps/extension/src/wasm/pkg
+
+  typescript:
+    needs: rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: transfer-engine-wasm-pkg
+          path: apps/extension/src/wasm/pkg
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run lint
+      - run: pnpm run test
+      - run: pnpm run build

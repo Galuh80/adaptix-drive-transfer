@@ -1,0 +1,21 @@
+{
+  "name": "adaptix-drive-transfer",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Local-first Chrome extension to copy/move files between two Google Drive accounts.",
+  "scripts": {
+    "dev": "pnpm --filter @adaptix/extension dev",
+    "build": "pnpm --filter @adaptix/extension build",
+    "lint": "pnpm --filter @adaptix/extension lint",
+    "test": "pnpm --filter @adaptix/extension test",
+    "oauth:redirect-uri": "pnpm --filter @adaptix/extension oauth:redirect-uri",
+    "wasm:build": "cd crates/transfer-engine && wasm-pack build --target web --out-dir ../../apps/extension/src/wasm/pkg",
+    "rust:test": "cargo test --manifest-path crates/transfer-engine/Cargo.toml",
+    "rust:fmt": "cargo fmt --manifest-path crates/transfer-engine/Cargo.toml",
+    "rust:clippy": "cargo clippy --manifest-path crates/transfer-engine/Cargo.toml -- -D warnings"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@9.0.0"
+}
